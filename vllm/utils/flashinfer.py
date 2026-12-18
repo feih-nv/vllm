@@ -842,23 +842,40 @@ def has_flashinfer_cutedsl_moe_bf16() -> bool:
 
 
 @functools.cache
-def has_flashinfer_batch_invariant_moe_bf16() -> bool:
-    """Return `True` if FlashInfer's batch-invariant bf16 MoE backend of the
-    unified `MoELayer` (`BatchInvariantBf16Config`) is available."""
+def has_flashinfer_batch_invariant_moe() -> bool:
+    """Return `True` if FlashInfer's batch-invariant unified `MoELayer` APIs
+    (`>= 0.7.9`: `BACKEND_KEY`, `prepare_quantized_weights`, `ExpertConfig.hidden_size`)
+    are available."""
     if not has_flashinfer_cutedsl():
         return False
-    # The experts also use these internal symbols of the backend.
-    required = {
-        "flashinfer.fused_moe": ("BatchInvariantBf16Config", "MoELayer"),
-        "flashinfer.fused_moe.batch_invariant.api": ("MAX_E", "MoEWeights"),
-        "flashinfer.fused_moe.batch_invariant.runner": ("BatchInvariantMoeRunner",),
-        "flashinfer.fused_moe.batch_invariant.spec": ("MAX_TOP_K", "activation_of"),
-    }
-    for module_name, names in required.items():
-        mod = _get_submodule(module_name)
-        if mod is None or not all(hasattr(mod, name) for name in names):
-            return False
-    return True
+    mod = _get_submodule("flashinfer.fused_moe")
+    if mod is None:
+        return False
+    required = (
+        "BatchInvariantBf16Config",
+        "BatchInvariantFp8PerTensorConfig",
+        "BatchInvariantFp8BlockConfig",
+        "BatchInvariantFp4Config",
+        "BatchInvariantW4A16Config",
+        "ExpertConfig",
+        "MoELayer",
+        "SiTU",
+    )
+    if not all(hasattr(mod, name) for name in required):
+        return False
+    bf16_cfg = mod.BatchInvariantBf16Config
+    fp8_block_cfg = mod.BatchInvariantFp8BlockConfig
+    return (
+        hasattr(bf16_cfg, "BACKEND_KEY")
+        and hasattr(bf16_cfg, "restore_weights")
+        and hasattr(fp8_block_cfg, "prepare_quantized_weights")
+    )
+
+
+@functools.cache
+def has_flashinfer_batch_invariant_moe_bf16() -> bool:
+    """Alias for `has_flashinfer_batch_invariant_moe`."""
+    return has_flashinfer_batch_invariant_moe()
 
 
 @functools.cache
@@ -1581,6 +1598,7 @@ __all__ = [
     "has_flashinfer_fused_kda_decode",
     "has_flashinfer_cutedsl_moe_nvfp4",
     "has_flashinfer_cutedsl_moe_bf16",
+    "has_flashinfer_batch_invariant_moe",
     "has_flashinfer_batch_invariant_moe_bf16",
     "has_flashinfer_bf16_fp4",
     "has_flashinfer_b12x_moe",

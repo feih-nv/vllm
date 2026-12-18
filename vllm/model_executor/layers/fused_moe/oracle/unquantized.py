@@ -508,11 +508,18 @@ def convert_to_unquantized_kernel_format(
         if moe_config.is_act_and_mul:
             from flashinfer.fused_moe import BatchInvariantBf16Config, SwiGLU
 
-            # `[w3; w1]`, then FlashInfer's gate/up interleave (it depends on
-            # the gating alone).
-            w13_weight = BatchInvariantBf16Config.prepare_weights(
-                swap_w13_to_w31(w13_weight), w2_weight, activation=SwiGLU()
-            )["w1i"]
+            if moe_config.activation == MoEActivation.SWIGLUOAI:
+                w13_weight = torch.cat(
+                    [w13_weight[:, 0::2], w13_weight[:, 1::2]], dim=1
+                )
+            w13_weight = w13_weight.contiguous()
+            BatchInvariantBf16Config.prepare_weights(
+                w13_weight,
+                w2_weight.contiguous(),
+                activation=SwiGLU(),
+                inplace=True,
+                gate_first=True,
+            )
 
     elif unquantized_backend == UnquantizedMoeBackend.FLASHINFER_TRTLLM:
         is_act_and_mul = moe_config.is_act_and_mul
